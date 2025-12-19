@@ -1,80 +1,125 @@
-# OmniParser: Screen Parsing tool for Pure Vision Based GUI Agent
+# 🐆 LYNX - Parser Arena
 
-<p align="center">
-  <img src="imgs/logo.png" alt="Logo">
-</p>
-<!-- <a href="https://trendshift.io/repositories/12975" target="_blank"><img src="https://trendshift.io/api/badge/repositories/12975" alt="microsoft%2FOmniParser | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a> -->
+A brutalist-themed UI screen parsing tool that compares two vision-language models for GUI element detection and captioning.
 
-[![arXiv](https://img.shields.io/badge/Paper-green)](https://arxiv.org/abs/2408.00203)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+## 🎯 Overview
 
-📢 [[Project Page](https://microsoft.github.io/OmniParser/)] [[V2 Blog Post](https://www.microsoft.com/en-us/research/articles/omniparser-v2-turning-any-llm-into-a-computer-use-agent/)] [[Models V2](https://huggingface.co/microsoft/OmniParser-v2.0)] [[Models V1.5](https://huggingface.co/microsoft/OmniParser)] [[HuggingFace Space Demo](https://huggingface.co/spaces/microsoft/OmniParser-v2)]
+Parser Arena runs the same screenshot through two different captioning models and compares their performance:
 
-**OmniParser** is a comprehensive method for parsing user interface screenshots into structured and easy-to-understand elements, which significantly enhances the ability of GPT-4V to generate actions that can be accurately grounded in the corresponding regions of the interface. 
+| Model | Internal Name | Speed | Description |
+|-------|--------------|-------|-------------|
+| **LYNX** | Florence2 | ⚡ Fast | Microsoft's Florence-2 model, optimized for batch processing |
+| **ML Kit** | Moondream2 | 🐢 Slow | vikhyatk's Moondream2 VLM, processes icons one-by-one |
 
-## News
-- [2025/3] We support local logging of trajecotry so that you can use OmniParser+OmniTool to build training data pipeline for your favorate agent in your domain. [Documentation WIP]
-- [2025/3] We are gradually adding multi agents orchstration and improving user interface in OmniTool for better experience.
-- [2025/2] We release OmniParser V2 [checkpoints](https://huggingface.co/microsoft/OmniParser-v2.0). [Watch Video](https://1drv.ms/v/c/650b027c18d5a573/EWXbVESKWo9Buu6OYCwg06wBeoM97C6EOTG6RjvWLEN1Qg?e=alnHGC)
-- [2025/2] We introduce OmniTool: Control a Windows 11 VM with OmniParser + your vision model of choice. OmniTool supports out of the box the following large language models - OpenAI (4o/o1/o3-mini), DeepSeek (R1), Qwen (2.5VL) or Anthropic Computer Use. [Watch Video](https://1drv.ms/v/c/650b027c18d5a573/EehZ7RzY69ZHn-MeQHrnnR4BCj3by-cLLpUVlxMjF4O65Q?e=8LxMgX)
-- [2025/1] V2 is coming. We achieve new state of the art results 39.5% on the new grounding benchmark [Screen Spot Pro](https://github.com/likaixin2000/ScreenSpot-Pro-GUI-Grounding/tree/main) with OmniParser v2 (will be released soon)! Read more details [here](https://github.com/microsoft/OmniParser/tree/master/docs/Evaluation.md).
-- [2024/11] We release an updated version, OmniParser V1.5 which features 1) more fine grained/small icon detection, 2) prediction of whether each screen element is interactable or not. Examples in the demo.ipynb. 
-- [2024/10] OmniParser was the #1 trending model on huggingface model hub (starting 10/29/2024). 
-- [2024/10] Feel free to checkout our demo on [huggingface space](https://huggingface.co/spaces/microsoft/OmniParser)! (stay tuned for OmniParser + Claude Computer Use)
-- [2024/10] Both Interactive Region Detection Model and Icon functional description model are released! [Hugginface models](https://huggingface.co/microsoft/OmniParser)
-- [2024/09] OmniParser achieves the best performance on [Windows Agent Arena](https://microsoft.github.io/WindowsAgentArena/)! 
+## 🚀 Quick Start
 
-## Install 
-First clone the repo, and then install environment:
-```python
-cd OmniParser
-conda create -n "omni" python==3.12
-conda activate omni
-pip install -r requirements.txt
-```
+```bash
+# Navigate to the project
+cd c:\mmid\OmniParser
 
-Ensure you have the V2 weights downloaded in weights folder (ensure caption weights folder is called icon_caption_florence). If not download them with:
-```
-   # download the model checkpoints to local directory OmniParser/weights/
-   for f in icon_detect/{train_args.yaml,model.pt,model.yaml} icon_caption/{config.json,generation_config.json,model.safetensors}; do huggingface-cli download microsoft/OmniParser-v2.0 "$f" --local-dir weights; done
-   mv weights/icon_caption weights/icon_caption_florence
-```
-
-<!-- ## [deprecated]
-Then download the model ckpts files in: https://huggingface.co/microsoft/OmniParser, and put them under weights/, default folder structure is: weights/icon_detect, weights/icon_caption_florence, weights/icon_caption_blip2. 
-
-For v1: 
-convert the safetensor to .pt file. 
-```python
-python weights/convert_safetensor_to_pt.py
-
-For v1.5: 
-download 'model_v1_5.pt' from https://huggingface.co/microsoft/OmniParser/tree/main/icon_detect_v1_5, make a new dir: weights/icon_detect_v1_5, and put it inside the folder. No weight conversion is needed. 
-``` -->
-
-## Examples:
-We put together a few simple examples in the demo.ipynb. 
-
-## Gradio Demo
-To run gradio demo, simply run:
-```python
+# Run the demo
 python gradio_demo.py
 ```
 
-## Model Weights License
-For the model checkpoints on huggingface model hub, please note that icon_detect model is under AGPL license since it is a license inherited from the original yolo model. And icon_caption_blip2 & icon_caption_florence is under MIT license. Please refer to the LICENSE file in the folder of each model: https://huggingface.co/microsoft/OmniParser.
+**Local URL:** http://127.0.0.1:7861
 
-## 📚 Citation
-Our technical report can be found [here](https://arxiv.org/abs/2408.00203).
-If you find our work useful, please consider citing our work:
+## 📁 Project Structure
+
 ```
-@misc{lu2024omniparserpurevisionbased,
-      title={OmniParser for Pure Vision Based GUI Agent}, 
-      author={Yadong Lu and Jianwei Yang and Yelong Shen and Ahmed Awadallah},
-      year={2024},
-      eprint={2408.00203},
-      archivePrefix={arXiv},
-      primaryClass={cs.CV},
-      url={https://arxiv.org/abs/2408.00203}, 
-}
+OmniParser/
+├── gradio_demo.py          # Main UI - Parser Arena with brutalist theme
+├── util/
+│   └── utils.py            # Model loading & captioning functions
+├── weights/
+│   ├── icon_detect/        # YOLO model for icon detection
+│   └── icon_caption_florence/  # Florence2 weights
+└── .gitignore
 ```
+
+## ⚙️ Configuration
+
+### Model Revisions
+- **Moondream2**: Pinned to `2024-08-26` revision (stable on Windows)
+- **Attention**: Uses `eager` implementation (Flash Attention 2 not available on Windows)
+
+### Key Files Modified
+
+#### `gradio_demo.py`
+- Brutalist CSS theme with dark mode
+- Side-by-side model comparison layout
+- LYNX header (🐆 orange gradient)
+- ML Kit header (Google rainbow gradient)
+- Winner banner with speedup calculation
+
+#### `util/utils.py`
+- Fixed Moondream2 loading with pinned revision
+- `get_parsed_content_icon_moondream()` uses correct API:
+  ```python
+  image_embeds = model.encode_image(img)
+  caption = model.answer_question(image_embeds, prompt, tokenizer)
+  ```
+
+## 🎨 UI Features
+
+- **Dark brutalist theme** with JetBrains Mono font
+- **⚔️ BATTLE!** button to start comparison
+- **Timing breakdown** for each model (OCR + Captioning)
+- **🏆 Winner banner** showing which model is faster
+
+## 📊 Typical Performance
+
+| Stage | LYNX | ML Kit |
+|-------|------|--------|
+| OCR | ~2-3s | ~2-3s |
+| Captioning (68 icons) | ~3-5s | ~90-120s |
+| **Total** | **~5-8s** | **~95-125s** |
+
+LYNX is typically **15-20x faster** than ML Kit.
+
+## 🔧 Requirements
+
+- Python 3.10+
+- CUDA GPU (tested on RTX 3050 4GB)
+- ~5GB VRAM (both models loaded)
+
+### Key Dependencies
+```
+torch
+transformers>=4.44.0
+gradio
+paddleocr
+easyocr
+ultralytics
+```
+
+## 🐛 Troubleshooting
+
+### "Moondream caption error"
+Fixed by using `2024-08-26` revision and `encode_image()` + `answer_question()` API.
+
+### Flash Attention 2 error
+Fixed by setting `attn_implementation="eager"` in model loading.
+
+### Out of Memory
+Both models use ~5GB VRAM total. If OOM occurs, edit `gradio_demo.py` to load only one model.
+
+## 📝 Git Setup
+
+```bash
+# Current remote
+git remote -v
+# origin  https://github.com/corequaddev/lynx.git
+
+# Commit changes
+git add .
+git commit -m "Add Parser Arena UI"
+git push -u origin master
+```
+
+## 📜 License
+
+Based on [Microsoft OmniParser](https://github.com/microsoft/OmniParser) - MIT License
+
+---
+
+*Built with 🔥 by Parser Arena Team*

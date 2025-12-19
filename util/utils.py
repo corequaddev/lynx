@@ -12,6 +12,14 @@ from openai import AzureOpenAI
 
 import json
 import sys
+from unittest.mock import MagicMock
+sys.modules["flash_attn"] = MagicMock()
+sys.modules["flash_attn"].__spec__ = None  # spec is usually None for built-in/mocked modules if not fully emulated, or I should mimic a module spec.
+# Actually, setting it to None might cause issues if find_spec returns None (meaning not found).
+# Transformers checks importlib.util.find_spec("flash_attn").
+# If sys.modules has it, find_spec might return the module spec from there?
+# Actually, let's try to set it to a Mock object.
+sys.modules["flash_attn"].__spec__ = MagicMock()
 import os
 import cv2
 import numpy as np
@@ -21,14 +29,7 @@ import easyocr
 from paddleocr import PaddleOCR
 reader = easyocr.Reader(['en'])
 paddle_ocr = PaddleOCR(
-    lang='en',  # other lang also available
-    use_angle_cls=False,
-    use_gpu=False,  # using cuda will conflict with pytorch in the same process
-    show_log=False,
-    max_batch_size=1024,
-    use_dilation=True,  # improves accuracy
-    det_db_score_mode='slow',  # improves accuracy
-    rec_batch_num=1024)
+    lang='en')  # other lang also available
 import time
 import base64
 
@@ -62,9 +63,18 @@ def get_caption_model_processor(model_name, model_name_or_path="Salesforce/blip2
         from transformers import AutoProcessor, AutoModelForCausalLM 
         processor = AutoProcessor.from_pretrained("microsoft/Florence-2-base", trust_remote_code=True)
         if device == 'cpu':
-            model = AutoModelForCausalLM.from_pretrained(model_name_or_path, torch_dtype=torch.float32, trust_remote_code=True)
+            model = AutoModelForCausalLM.from_pretrained(model_name_or_path, torch_dtype=torch.float32, trust_remote_code=True, attn_implementation="eager")
         else:
-            model = AutoModelForCausalLM.from_pretrained(model_name_or_path, torch_dtype=torch.float16, trust_remote_code=True).to(device)
+            model = AutoModelForCausalLM.from_pretrained(model_name_or_path, torch_dtype=torch.float16, trust_remote_code=True, attn_implementation="eager").to(device)
+    elif model_name == "moondream2":
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+        model_id = model_name_or_path if model_name_or_path != "Salesforce/blip2-opt-2.7b" else "vikhyatk/moondream2"
+        revision = "2024-08-26"  # Pin to stable revision that works on Windows
+        processor = AutoTokenizer.from_pretrained(model_id, revision=revision, trust_remote_code=True)
+        if device == 'cpu':
+            model = AutoModelForCausalLM.from_pretrained(model_id, revision=revision, torch_dtype=torch.float32, trust_remote_code=True, attn_implementation="eager")
+        else:
+            model = AutoModelForCausalLM.from_pretrained(model_id, revision=revision, torch_dtype=torch.float16, trust_remote_code=True, attn_implementation="eager").to(device)
     return {'model': model.to(device), 'processor': processor}
 
 
@@ -121,6 +131,45 @@ def get_parsed_content_icon(filtered_boxes, starting_idx, image_source, caption_
     
     return generated_texts
 
+
+@torch.inference_mode()
+def get_parsed_content_icon_moondream(filtered_boxes, starting_idx, image_source, caption_model_processor, batch_size=1):
+    """Moondream2 icon captioning - uses encode_image + answer_question API (revision 2024-08-26)"""
+    to_pil = ToPILImage()
+    if starting_idx:
+        non_ocr_boxes = filtered_boxes[starting_idx:]
+    else:
+        non_ocr_boxes = filtered_boxes
+    croped_pil_image = []
+    for i, coord in enumerate(non_ocr_boxes):
+        try:
+            xmin, xmax = int(coord[0]*image_source.shape[1]), int(coord[2]*image_source.shape[1])
+            ymin, ymax = int(coord[1]*image_source.shape[0]), int(coord[3]*image_source.shape[0])
+            cropped_image = image_source[ymin:ymax, xmin:xmax, :]
+            cropped_image = cv2.resize(cropped_image, (384, 384))  # Moondream prefers larger images
+            croped_pil_image.append(to_pil(cropped_image))
+        except:
+            continue
+
+    model, tokenizer = caption_model_processor['model'], caption_model_processor['processor']
+    
+    generated_texts = []
+    for img in croped_pil_image:
+        try:
+            # Moondream2 (2024-08-26) uses encode_image + answer_question API
+            image_embeds = model.encode_image(img)
+            caption = model.answer_question(
+                image_embeds, 
+                "Describe this UI element or icon briefly in a few words.",
+                tokenizer,
+                max_new_tokens=30
+            )
+            generated_texts.append(str(caption).strip())
+        except Exception as e:
+            print(f"Moondream caption error: {e}")
+            generated_texts.append("icon")
+    
+    return generated_texts
 
 
 def get_parsed_content_icon_phi3v(filtered_boxes, ocr_bbox, image_source, caption_model_processor):
@@ -305,7 +354,7 @@ def remove_overlap_new(boxes, iou_threshold, ocr_bbox=None):
                     else:
                         filtered_boxes.append({'type': 'icon', 'bbox': box1_elem['bbox'], 'interactivity': True, 'content': None, 'source':'box_yolo_content_yolo'})
             else:
-                filtered_boxes.append(box1)
+                filtered_boxes.append({'type': 'icon', 'bbox': box1, 'interactivity': True, 'content': None, 'source': 'box_yolo_no_ocr'})
     return filtered_boxes # torch.tensor(filtered_boxes)
 
 
@@ -431,7 +480,10 @@ def get_som_labeled_img(image_source: Union[str, Image.Image], model=None, BOX_T
         print('no ocr bbox!!!')
         ocr_bbox = None
 
-    ocr_bbox_elem = [{'type': 'text', 'bbox':box, 'interactivity':False, 'content':txt, 'source': 'box_ocr_content_ocr'} for box, txt in zip(ocr_bbox, ocr_text) if int_box_area(box, w, h) > 0] 
+    if ocr_bbox and ocr_text:
+        ocr_bbox_elem = [{'type': 'text', 'bbox':box, 'interactivity':False, 'content':txt, 'source': 'box_ocr_content_ocr'} for box, txt in zip(ocr_bbox, ocr_text) if int_box_area(box, w, h) > 0] 
+    else:
+        ocr_bbox_elem = []
     xyxy_elem = [{'type': 'icon', 'bbox':box, 'interactivity':True, 'content':None} for box in xyxy.tolist() if int_box_area(box, w, h) > 0]
     filtered_boxes = remove_overlap_new(boxes=xyxy_elem, iou_threshold=iou_threshold, ocr_bbox=ocr_bbox_elem)
     
@@ -448,6 +500,8 @@ def get_som_labeled_img(image_source: Union[str, Image.Image], model=None, BOX_T
         caption_model = caption_model_processor['model']
         if 'phi3_v' in caption_model.config.model_type: 
             parsed_content_icon = get_parsed_content_icon_phi3v(filtered_boxes, ocr_bbox, image_source, caption_model_processor)
+        elif 'moondream' in caption_model.config.model_type.lower() or 'moondream' in caption_model.config.name_or_path.lower():
+            parsed_content_icon = get_parsed_content_icon_moondream(filtered_boxes, starting_idx, image_source, caption_model_processor)
         else:
             parsed_content_icon = get_parsed_content_icon(filtered_boxes, starting_idx, image_source, caption_model_processor, prompt=prompt,batch_size=batch_size)
         ocr_text = [f"Text Box ID {i}: {txt}" for i, txt in enumerate(ocr_text)]
@@ -514,9 +568,18 @@ def check_ocr_box(image_source: Union[str, Image.Image], display_img = True, out
             text_threshold = 0.5
         else:
             text_threshold = easyocr_args['text_threshold']
-        result = paddle_ocr.ocr(image_np, cls=False)[0]
-        coord = [item[0] for item in result if item[1][1] > text_threshold]
-        text = [item[1][0] for item in result if item[1][1] > text_threshold]
+        ocr_result = paddle_ocr.ocr(image_np)
+        if not ocr_result or ocr_result[0] is None:
+            coord = []
+            text = []
+        else:
+            result = ocr_result[0]
+            if result:
+                 coord = [item[0] for item in result if len(item) > 1 and len(item[1]) > 1 and item[1][1] > text_threshold]
+                 text = [item[1][0] for item in result if len(item) > 1 and len(item[1]) > 1 and item[1][1] > text_threshold]
+            else:
+                 coord = []
+                 text = []
     else:  # EasyOCR
         if easyocr_args is None:
             easyocr_args = {}
